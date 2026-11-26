@@ -36,6 +36,12 @@ satori-v2 config token YOUR_TOKEN
 
 Use `--profile` to store tokens for different profiles (default is `default`).
 
+A user token (`sat_...`, created in the dashboard's API tokens page) only does what its
+scopes allow: `<resource>:read` to list and show, `<resource>:write` for everything else.
+`settings` needs `settings:write` to change anything, and the `organization` commands
+`organizations:read` and `organizations:write`. Tokens themselves are only managed in the
+dashboard.
+
 To verify, run:
 
 ```
