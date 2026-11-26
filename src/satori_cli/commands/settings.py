@@ -17,12 +17,15 @@ NOTIFY_KEYS = (
 NOTIFY_DEFAULTS = frozenset({"slack", "email", "discord", "telegram"})
 AI_PROVIDERS = ("anthropic", "openai", "openrouter")
 AI_CREDENTIAL_KEYS = tuple(f"ai.{p}" for p in AI_PROVIDERS)
+FIX_PRS_VALUES = ("true", "false")
 SETTINGS_KEYS = (
+    "name",
     "github",
     "ai.provider",
     "ai.model_id",
     *AI_CREDENTIAL_KEYS,
     *NOTIFY_KEYS,
+    "fix_prs",
 )
 NOT_SET = "(not set)"
 CONFIGURED = "configured"
@@ -53,7 +56,15 @@ def _print_section(title: str, rows: list[tuple[str, str]]) -> None:
     stdout.print(table)
 
 
+def _fix_prs(settings: dict[str, Any]) -> str:
+    automation = _as_dict(settings.get("automation"))
+    return "true" if automation.get("automatically_open_fix_prs") else "false"
+
+
 def _print_all(settings: dict[str, Any]) -> None:
+    profile = _as_dict(settings.get("profile"))
+    _print_section("profile", [("name", _display(profile.get("name")))])
+
     github = _as_dict(settings.get("github"))
     token = _as_dict(github.get("token"))
     _print_section(
@@ -78,8 +89,16 @@ def _print_all(settings: dict[str, Any]) -> None:
         [(key, _display(notify.get(key))) for key in NOTIFY_KEYS],
     )
 
+    _print_section("automation", [("fix_prs", _fix_prs(settings))])
+
 
 def _get_value(settings: dict[str, Any], key: str) -> str:
+    if key == "name":
+        return _display(_as_dict(settings.get("profile")).get("name"))
+
+    if key == "fix_prs":
+        return _fix_prs(settings)
+
     if key == "github":
         token = _as_dict(_as_dict(settings.get("github")).get("token"))
         return _secret_status(bool(token.get("configured")))
@@ -112,7 +131,13 @@ def _resolve_model_id(ai: dict[str, Any], provider: str) -> str:
 
 
 def _clear_key(key: str) -> None:
-    if key == "github":
+    if key == "name":
+        client.patch("/settings", json={"profile": {"name": None}})
+    elif key == "fix_prs":
+        client.patch(
+            "/settings", json={"automation": {"automatically_open_fix_prs": False}}
+        )
+    elif key == "github":
         client.patch("/settings", json={"github": {"token": None}})
     elif key == "ai.provider":
         client.patch("/settings", json={"ai": {"provider": None}})
@@ -128,7 +153,19 @@ def _clear_key(key: str) -> None:
 
 
 def _set_key(key: str, value: str) -> None:
-    if key == "github":
+    if key == "name":
+        client.patch("/settings", json={"profile": {"name": value}})
+    elif key == "fix_prs":
+        if value.lower() not in FIX_PRS_VALUES:
+            stderr.print(
+                f"Invalid fix_prs: {value!r} (use {' | '.join(FIX_PRS_VALUES)})"
+            )
+            raise SystemExit(1)
+        client.patch(
+            "/settings",
+            json={"automation": {"automatically_open_fix_prs": value.lower() == "true"}},
+        )
+    elif key == "github":
         client.patch("/settings", json={"github": {"token": value}})
     elif key == "ai.provider":
         if value not in AI_PROVIDERS:
@@ -190,7 +227,8 @@ def settings(
     value: Optional[str] = None,
     clear_value: bool = False,
 ):
-    """List, get, or set personal settings (github, AI, notification defaults)."""
+    """List, get, or set personal settings (name, github, AI, notification
+    defaults, and fix_prs: open a pull request for each fix without asking)."""
     if key is None:
         if clear_value or value is not None:
             raise click.UsageError("--clear and VALUE require KEY")

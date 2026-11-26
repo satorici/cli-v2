@@ -402,11 +402,23 @@ def issue_advisory(
         return
 
     if publish:
-        res = client.post(
-            "/external_issues/security_advisory/publish",
-            json=body,
-            timeout=30,
-        )
+        try:
+            res = client.post(
+                "/external_issues/security_advisory/publish",
+                json=body,
+                timeout=30,
+            )
+        except HTTPStatusError as e:
+            if (
+                e.response.status_code == 409
+                and "Private vulnerability reporting" in e.response.text
+            ):
+                raise click.ClickException(
+                    "This repository does not take private vulnerability reports, "
+                    "so it has no advisories. Publish the report as an issue with: "
+                    f"satori-v2 issue {finding_id} publish"
+                ) from e
+            raise
         data = res.json()
         if is_json_output():
             stdout.print_json(data)

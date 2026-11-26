@@ -12,6 +12,8 @@ class _FakeResponse:
 
 
 FULL_PAYLOAD = {
+    "profile": {"name": "Ada", "email": "user@example.com", "github": None},
+    "automation": {"automatically_open_fix_prs": True},
     "github": {"token": {"configured": True}},
     "ai": {
         "provider": "anthropic",
@@ -62,8 +64,10 @@ def test_settings_lists_all_sections(monkeypatch):
 
     assert result.exit_code == 0, result.output
     assert request["path"] == "/settings"
-    assert len(printed) == 3
-    github, ai, notify = printed
+    assert len(printed) == 5
+    profile, github, ai, notify, automation = printed
+    assert _table_dict(profile)["name"] == "Ada"
+    assert _table_dict(automation)["fix_prs"] == "true"
     assert _table_dict(github)["github"] == "configured"
     assert _table_dict(ai)["ai.provider"] == "anthropic"
     assert _table_dict(ai)["ai.openai"] == "(not set)"
@@ -123,6 +127,63 @@ def test_settings_gets_ai_credential_status(monkeypatch):
 
     assert result.exit_code == 0, result.output
     assert printed == ["(not set)"]
+
+
+def _capture_patch(monkeypatch) -> list:
+    bodies = []
+
+    def patch(path, json):
+        bodies.append(json)
+        return _FakeResponse()
+
+    monkeypatch.setattr("satori_cli.commands.settings.client.patch", patch)
+    monkeypatch.setattr(
+        "satori_cli.commands.settings.stdout.print", lambda *args, **kwargs: None
+    )
+    return bodies
+
+
+def test_settings_sets_and_clears_the_profile_name(monkeypatch):
+    bodies = _capture_patch(monkeypatch)
+
+    assert CliRunner().invoke(settings, ["name", "Ada Lovelace"]).exit_code == 0
+    assert CliRunner().invoke(settings, ["name", "--clear"]).exit_code == 0
+
+    assert bodies == [
+        {"profile": {"name": "Ada Lovelace"}},
+        {"profile": {"name": None}},
+    ]
+
+
+def test_settings_turns_fix_prs_on_and_off(monkeypatch):
+    bodies = _capture_patch(monkeypatch)
+
+    assert CliRunner().invoke(settings, ["fix_prs", "true"]).exit_code == 0
+    assert CliRunner().invoke(settings, ["fix_prs", "False"]).exit_code == 0
+    assert CliRunner().invoke(settings, ["fix_prs", "--clear"]).exit_code == 0
+    assert CliRunner().invoke(settings, ["fix_prs", "yes"]).exit_code == 1
+
+    assert bodies == [
+        {"automation": {"automatically_open_fix_prs": True}},
+        {"automation": {"automatically_open_fix_prs": False}},
+        {"automation": {"automatically_open_fix_prs": False}},
+    ]
+
+
+def test_settings_gets_fix_prs_and_name_when_the_api_omits_them(monkeypatch):
+    printed = []
+    monkeypatch.setattr(
+        "satori_cli.commands.settings.client.get", lambda path: _FakeResponse({})
+    )
+    monkeypatch.setattr(
+        "satori_cli.commands.settings.stdout.print",
+        lambda *args, **kwargs: printed.append(args[0] if args else None),
+    )
+
+    assert CliRunner().invoke(settings, ["fix_prs"]).exit_code == 0
+    assert CliRunner().invoke(settings, ["name"]).exit_code == 0
+
+    assert printed == ["false", "(not set)"]
 
 
 def test_settings_sets_notify_value(monkeypatch):

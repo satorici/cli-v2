@@ -118,7 +118,7 @@ class Playbook:
         settings = self._obj.get("settings", {}) if self.type == "FILE" else {}
 
         # Only image is sent from YAML; cpu/memory/storage are applied server-side
-        # for ENTERPRISE tenants so non-ENTERPRISE playbooks with settings.cpu
+        # for PRO and ENTERPRISE tenants so COMMUNITY playbooks with settings.cpu
         # do not trip the API gate.
         return {
             "cpu": None,

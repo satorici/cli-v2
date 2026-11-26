@@ -236,6 +236,37 @@ def test_issue_advisory_publish(monkeypatch):
     assert not any(r["path"].endswith("/timeline") for r in requests)
 
 
+def test_issue_advisory_publish_points_to_publish_without_private_reporting(
+    monkeypatch,
+):
+    request = Request(
+        "POST", "https://api-v2.satori.ci/external_issues/security_advisory/publish"
+    )
+    response = Response(
+        409,
+        request=request,
+        json={
+            "status_code": 409,
+            "detail": "Private vulnerability reporting is not enabled for this repository",
+        },
+    )
+    error = HTTPStatusError("conflict", request=request, response=response)
+    _patch(monkeypatch, post_error=error)
+
+    result = CliRunner().invoke(issue, [FINDING_ID, "advisory", "--publish"])
+
+    assert result.exit_code == 1
+    assert f"satori-v2 issue {FINDING_ID} publish" in result.output.replace("\n", " ")
+
+
+def test_issue_advisory_publish_keeps_other_conflicts(monkeypatch):
+    _patch(monkeypatch, post_error=_conflict())
+
+    result = CliRunner().invoke(issue, [FINDING_ID, "advisory", "--publish"])
+
+    assert isinstance(result.exception, HTTPStatusError)
+
+
 GITHUB_ISSUE = {
     **DRAFT_ADVISORY,
     "kind": "ISSUE",
