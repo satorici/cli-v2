@@ -1,7 +1,9 @@
 from click.testing import CliRunner
+from rich.console import Console
 
 from satori_cli.commands.issue import issues
 from satori_cli.commands.report import report
+from satori_cli.utils.wrappers import IssueListWrapper
 from tests.ids import pid
 
 EXECUTION_ID = pid("exec", 222717)
@@ -14,6 +16,7 @@ FINDINGS = {
             "status": "OPEN",
             "source": "TOOL",
             "severity": 2,
+            "exploitability": "EXPLOITABLE",
             "execution_id": EXECUTION_ID,
             "created_at": "2024-01-01T00:00:00Z",
         }
@@ -65,6 +68,18 @@ def test_issues_filters_exploitability(monkeypatch):
 
     assert result.exit_code == 0, result.output
     assert request["params"]["exploitability"] == "EXPLOITABLE"
+
+
+def test_issues_table_shows_exploitability_instead_of_execution():
+    console = Console(record=True, width=160)
+
+    console.print(IssueListWrapper(FINDINGS["items"]))
+    rendered = console.export_text()
+
+    assert "Exploitability" in rendered
+    assert "Exploitable" in rendered
+    assert "Execution" not in rendered
+    assert EXECUTION_ID not in rendered
 
 
 def test_issues_lists_the_report_queue(monkeypatch):

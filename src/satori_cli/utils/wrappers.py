@@ -307,6 +307,13 @@ _RISK_LABELS = {
     5: "Info",
 }
 
+
+def _exploitability_text(value: object) -> str:
+    if not isinstance(value, str):
+        return "N/A"
+    return value.capitalize().replace("_", " ")
+
+
 class IssueListWrapper(Wrapper[list]):
     def __rich_console__(self, console, options):
         table = Table(expand=True)
@@ -319,7 +326,7 @@ class IssueListWrapper(Wrapper[list]):
         with_repository = any(finding.get("repository") for finding in self.obj)
         if with_repository:
             table.add_column("Repo", ratio=3, no_wrap=True, overflow="ellipsis")
-        table.add_column("Execution", **ID_COLUMN)
+        table.add_column("Exploitability", min_width=11, max_width=16)
         table.add_column("Created at", ratio=2, no_wrap=True)
 
         for finding in self.obj:
@@ -338,7 +345,7 @@ class IssueListWrapper(Wrapper[list]):
                 finding["source"].capitalize(),
                 risk,
                 *([finding.get("repository") or ""] if with_repository else []),
-                _ref(finding["execution_id"]),
+                _exploitability_text(finding.get("exploitability")),
                 ISODateTime(finding["created_at"]),
             )
 
@@ -479,9 +486,7 @@ class IssueWrapper(Wrapper[dict]):
         exploitability = finding.get("exploitability")
         grid.add_row(
             "Exploitability",
-            exploitability.capitalize().replace("_", " ")
-            if isinstance(exploitability, str)
-            else "N/A",
+            _exploitability_text(exploitability),
         )
         grid.add_row("Risk", risk)
         grid.add_row("Source", finding["source"].capitalize())
