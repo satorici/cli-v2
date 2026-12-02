@@ -75,7 +75,7 @@ def scan(ctx, **kwargs):
     of owner in one job, each with its own root .satori.yml unless a playbook
     is given.
 
-    Manage: scan SCAN_ID [status|stop|clean|delete]
+    Manage: scan SCAN_ID [status|pause|resume|stop|clean|delete]
     """
     if ctx.invoked_subcommand is None and ctx.obj is not None:
         res = client.get(f"/jobs/{ctx.obj}")
@@ -188,6 +188,26 @@ def scan_status(scan_id: Optional[str], **kwargs):
     scan_id = _require_scan_id(scan_id)
     res = client.get(f"/jobs/{scan_id}")
     stdout.print(JobWrapper(res.json()))
+
+
+@scan.command(name="pause")
+@opts.json_opt
+@click.pass_obj
+def scan_pause(scan_id: str | None, **kwargs):
+    """Pause a RUNNING scan: no new executions until it is resumed."""
+    scan_id = _require_scan_id(scan_id)
+    client.patch(f"/jobs/scans/{scan_id}", json={"status": "PAUSED"})
+    _print_status(scan_id, "PAUSED", "Scan paused")
+
+
+@scan.command(name="resume")
+@opts.json_opt
+@click.pass_obj
+def scan_resume(scan_id: str | None, **kwargs):
+    """Resume a PAUSED scan."""
+    scan_id = _require_scan_id(scan_id)
+    client.patch(f"/jobs/scans/{scan_id}", json={"status": "RUNNING"})
+    _print_status(scan_id, "RUNNING", "Scan resumed")
 
 
 @scan.command(name="stop")

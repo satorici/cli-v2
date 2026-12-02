@@ -79,7 +79,7 @@ Running `satori-v2` with no subcommand lists your jobs (dashboard). Use `--publi
 | `config [key] [value]` | View or set config values for a profile |
 | `local` | Run a playbook locally against the Satori API |
 | `run` | Submit and run a playbook job remotely |
-| `scan` | Start a repository scan job |
+| `scan` | Start a repository scan job, or manage one with `scan ID [status\|pause\|resume\|stop\|clean\|delete]` |
 | `scans` | List scan jobs (paginated) |
 | `monitor` | Create a monitor job with a cron expression |
 | `monitors` | List monitor jobs (paginated) |

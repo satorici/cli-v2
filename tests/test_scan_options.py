@@ -1,8 +1,8 @@
+import pytest
 from click.testing import CliRunner
 
 from satori_cli.commands.scan import scan
 from tests.ids import pid
-
 
 JOB_ID = pid("job", 99)
 
@@ -61,3 +61,17 @@ def test_scan_sends_timeout_and_os(monkeypatch):
     body = requests[0][1]
     assert body["execution_timeout"] == 900
     assert body["container_settings"]["os"] == "windows"
+
+
+@pytest.mark.parametrize(
+    ("action", "status", "message"),
+    [("pause", "PAUSED", "Scan paused"), ("resume", "RUNNING", "Scan resumed")],
+)
+def test_scan_pause_and_resume(monkeypatch, action, status, message):
+    requests = _record(monkeypatch, "scan", "patch", {})
+
+    result = CliRunner().invoke(scan, [JOB_ID, action])
+
+    assert result.exit_code == 0, result.output
+    assert requests == [(f"/jobs/scans/{JOB_ID}", {"status": status})]
+    assert message in result.output

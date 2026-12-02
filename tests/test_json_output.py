@@ -41,6 +41,7 @@ def _record(monkeypatch, module: str, method: str, payload=None) -> list:
 @pytest.mark.parametrize(
     ("group", "module", "method", "action", "status"),
     [
+        (scan, "scan", "patch", "pause", "PAUSED"),
         (scan, "scan", "patch", "stop", "CANCELED"),
         (scan, "scan", "delete", "delete", "DELETED"),
         (monitor, "monitor", "patch", "start", "RUNNING"),
