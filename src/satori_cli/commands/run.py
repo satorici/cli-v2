@@ -204,7 +204,7 @@ def _reject_run_only_flags(flags: dict[str, bool], target: str) -> None:
         "Notification rule replacing playbook settings.notify. "
         "Repeatable. Format: result=fail,severity=high,critical,to=slack://W:C "
         "or to=email://user@example.com or to=discord://CHANNEL "
-        "or to=telegram://CHAT_ID "
+        "or to=telegram://CHAT_ID or to=webhook://NAME (see `webhook add`) "
         "(status= is accepted but ignored). watch=issue-status,finish picks when "
         "it fires: on True Positive (TP) and/or execution finish (default)."
     ),

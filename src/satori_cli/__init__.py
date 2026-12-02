@@ -30,6 +30,7 @@ from .commands.shards import shards
 from .commands.shell import shell
 from .commands.stop import stop
 from .commands.update import update
+from .commands.webhook import webhook
 from .commands.whoami import whoami
 from .exceptions import SatoriError
 from .utils import options as opts
@@ -98,6 +99,7 @@ cli.add_command(whoami)
 cli.add_command(settings)
 cli.add_command(parameters)
 cli.add_command(secrets)
+cli.add_command(webhook)
 cli.add_command(organizations)
 cli.add_command(organization)
 opts.add_org_option(cli)

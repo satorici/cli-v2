@@ -12,6 +12,7 @@ from satori_cli.commands.scan import scan
 from satori_cli.commands.secrets import secrets
 from satori_cli.commands.settings import settings
 from satori_cli.commands.stop import stop
+from satori_cli.commands.webhook import webhook
 from satori_cli.commands.whoami import whoami
 from tests.ids import pid
 
@@ -148,6 +149,21 @@ def test_settings_prints_json(monkeypatch):
             "secrets",
             ["list"],
             [{"name": "TOKEN", "created_at": "2026-01-01T00:00:00Z"}],
+        ),
+        (
+            webhook,
+            "webhook",
+            ["list"],
+            [
+                {
+                    "name": "grok",
+                    "url": "https://hooks.example.com/satori",
+                    "headers": ["Authorization"],
+                    "wrap": None,
+                    "include_findings": False,
+                    "created_at": "2026-01-01T00:00:00Z",
+                }
+            ],
         ),
     ],
 )
