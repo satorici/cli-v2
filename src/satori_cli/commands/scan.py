@@ -8,10 +8,18 @@ from ..models import Playbook
 from ..utils import options as opts
 from ..utils.arguments import Source, _SourceParam
 from ..utils.console import stdout, wait_job_until_finished
+from ..utils.format import is_json_output
 from ..utils.misc import list_jobs, remove_none_values
 from ..utils.repo import is_wildcard_repo, normalize_repo_target
 from ..utils.wrappers import JobWrapper
 from ..utils.public_id import is_public_id
+
+
+def _print_status(scan_id: str, status: str, message: str) -> None:
+    if is_json_output():
+        stdout.print_json(data={"id": scan_id, "status": status})
+    else:
+        stdout.print(message)
 
 
 def _require_scan_id(scan_id: Optional[str]) -> str:
@@ -183,11 +191,12 @@ def scan_status(scan_id: Optional[str], **kwargs):
 
 
 @scan.command(name="stop")
+@opts.json_opt
 @click.pass_obj
-def scan_stop(scan_id: Optional[str]):
+def scan_stop(scan_id: Optional[str], **kwargs):
     scan_id = _require_scan_id(scan_id)
     client.patch(f"/jobs/scans/{scan_id}", json={"status": "CANCELED"})
-    stdout.print("Scan stopped")
+    _print_status(scan_id, "CANCELED", "Scan stopped")
 
 
 @scan.command(name="clean")
@@ -222,8 +231,9 @@ def scan_clean(scan_id: Optional[str]):
 
 
 @scan.command(name="delete")
+@opts.json_opt
 @click.pass_obj
-def scan_delete(scan_id: Optional[str]):
+def scan_delete(scan_id: Optional[str], **kwargs):
     scan_id = _require_scan_id(scan_id)
     client.delete(f"/jobs/{scan_id}")
-    stdout.print("Scan deleted")
+    _print_status(scan_id, "DELETED", "Scan deleted")

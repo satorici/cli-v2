@@ -5,7 +5,8 @@ from rich.table import Table
 
 from ..api import client
 from ..utils.console import stdout
-from ..utils.options import saved_repo_opt
+from ..utils.format import is_json_output
+from ..utils.options import json_opt, saved_repo_opt
 
 
 def _params(repository: str | None) -> dict:
@@ -20,12 +21,16 @@ def parameters():
 
 @parameters.command(name="list")
 @saved_repo_opt
-def list_parameters(repository: str | None):
+@json_opt
+def list_parameters(repository: str | None, **kwargs):
     """List saved parameters"""
+    res = client.get("/settings/parameters", params=_params(repository))
+    if is_json_output():
+        stdout.print_json(data=res.json())
+        return
     table = Table(show_header=True, header_style="bold")
     table.add_column("Name")
     table.add_column("Values")
-    res = client.get("/settings/parameters", params=_params(repository))
     for param in res.json():
         table.add_row(param["name"], ",".join(param["values"]))
     stdout.print(table)

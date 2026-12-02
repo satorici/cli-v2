@@ -3,7 +3,9 @@ from concurrent.futures import ThreadPoolExecutor
 import rich_click as click
 
 from ..api import client
+from ..utils import options as opts
 from ..utils.console import stdout
+from ..utils.format import is_json_output
 from ..utils.public_id import JOB_ID
 
 job_id_arg = click.argument("run-id", type=JOB_ID)
@@ -16,13 +18,18 @@ def stop():
 
 @stop.command()
 @job_id_arg
-def run(run_id: str):
+@opts.json_opt
+def run(run_id: str, **kwargs):
     client.patch(f"/jobs/runs/{run_id}", json={"status": "CANCELED"})
-    stdout.print("Run stopped")
+    if is_json_output():
+        stdout.print_json(data={"id": run_id, "status": "CANCELED"})
+    else:
+        stdout.print("Run stopped")
 
 
 @stop.command()
-def all():
+@opts.json_opt
+def all(**kwargs):
     res = client.get("/jobs", params={"type": "RUN", "quantity": 100})
 
     last_runs = res.json()
@@ -39,4 +46,7 @@ def all():
                 client.patch, f"/jobs/runs/{run_id}", json={"status": "CANCELED"}
             )
 
-    stdout.print("Runs stopped")
+    if is_json_output():
+        stdout.print_json(data={"ids": run_ids, "status": "CANCELED"})
+    else:
+        stdout.print("Runs stopped")

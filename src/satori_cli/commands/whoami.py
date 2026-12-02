@@ -3,7 +3,9 @@ from httpx2 import HTTPStatusError
 
 from ..api import client
 from ..config import config
+from ..utils import options as opts
 from ..utils.console import stdout
+from ..utils.format import is_json_output
 
 
 def _organization_label(organization) -> str:
@@ -15,11 +17,23 @@ def _organization_label(organization) -> str:
 
 
 @click.command("whoami")
-def whoami():
+@opts.json_opt
+def whoami(**kwargs):
     settings = client.get("/settings").json()
     configured = settings["github"]["token"]["configured"]
     pat_status = "configured" if configured else "not configured"
     profile = settings.get("profile") or {}
+    if is_json_output():
+        stdout.print_json(
+            data={
+                "profile": config.profile,
+                "name": profile.get("name"),
+                "email": profile.get("email"),
+                "organization": config.get("organization"),
+                "github_pat_configured": bool(configured),
+            }
+        )
+        return
     stdout.print(f"Profile: {config.profile}")
     if name := profile.get("name"):
         stdout.print(f"Name: {name}")

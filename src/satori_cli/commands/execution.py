@@ -22,7 +22,8 @@ def execution():
 
 @execution.command()
 @execution_id_arg
-def get(execution_id: str):
+@opts.json_opt
+def get(execution_id: str, **kwargs):
     show_execution(execution_id)
 
 
@@ -30,8 +31,22 @@ def get(execution_id: str):
 @click.option("--job-type")
 @click.option("--job-id", type=JOB_ID)
 @opts.pagination_opts
-def list(page: int, quantity: int, job_type: Optional[str], job_id: Optional[str]):
-    params = {k: v for k, v in locals().items() if v is not None}
+@opts.json_opt
+def list(
+    page: int,
+    quantity: int,
+    job_type: Optional[str],
+    job_id: Optional[str],
+    **kwargs,
+):
+    """List executions (always JSON)."""
+    params = {
+        "page": page,
+        "quantity": quantity,
+        "job_type": job_type,
+        "job_id": job_id,
+    }
+    params = {k: v for k, v in params.items() if v is not None}
 
     res = client.get("/executions", params=params)
     stdout.print_json(res.text)

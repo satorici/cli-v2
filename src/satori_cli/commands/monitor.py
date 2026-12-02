@@ -5,10 +5,18 @@ import rich_click as click
 from ..api import client
 from ..utils import options as opts
 from ..utils.console import stdout
+from ..utils.format import is_json_output
 from ..utils.groups import IdGroup
 from ..utils.misc import list_jobs
 from ..utils.wrappers import JobWrapper
 from ..utils.public_id import JOB_ID
+
+
+def _print_status(monitor_id: str, status: str, message: str) -> None:
+    if is_json_output():
+        stdout.print_json(data={"id": monitor_id, "status": status})
+    else:
+        stdout.print(message)
 
 
 @click.command("monitors")
@@ -41,24 +49,27 @@ def monitor_visibility(monitor_id: str, value: str):
 
 
 @monitor.command(name="start")
+@opts.json_opt
 @click.pass_obj
-def monitor_start(monitor_id: str):
+def monitor_start(monitor_id: str, **kwargs):
     client.patch(f"/jobs/monitors/{monitor_id}", json={"status": "RUNNING"})
-    stdout.print("Monitor started")
+    _print_status(monitor_id, "RUNNING", "Monitor started")
 
 
 @monitor.command(name="pause")
+@opts.json_opt
 @click.pass_obj
-def monitor_pause(monitor_id: str):
+def monitor_pause(monitor_id: str, **kwargs):
     client.patch(f"/jobs/monitors/{monitor_id}", json={"status": "PAUSED"})
-    stdout.print("Monitor paused")
+    _print_status(monitor_id, "PAUSED", "Monitor paused")
 
 
 @monitor.command(name="cancel")
+@opts.json_opt
 @click.pass_obj
-def monitor_cancel(monitor_id: str):
+def monitor_cancel(monitor_id: str, **kwargs):
     client.patch(f"/jobs/monitors/{monitor_id}", json={"status": "CANCELED"})
-    stdout.print("Monitor canceled")
+    _print_status(monitor_id, "CANCELED", "Monitor canceled")
 
 
 # `stop` is an alias of `cancel`
@@ -96,7 +107,8 @@ def monitor_clean(monitor_id: str):
 
 
 @monitor.command(name="delete")
+@opts.json_opt
 @click.pass_obj
-def monitor_delete(monitor_id: str):
+def monitor_delete(monitor_id: str, **kwargs):
     client.delete(f"/jobs/{monitor_id}")
-    stdout.print("Monitor deleted")
+    _print_status(monitor_id, "DELETED", "Monitor deleted")

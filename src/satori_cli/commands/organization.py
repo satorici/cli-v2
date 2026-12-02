@@ -4,8 +4,9 @@ from rich.table import Table
 from ..api import client
 from ..config import config
 from ..utils.console import stdout
+from ..utils.format import is_json_output
 from ..utils.groups import IdGroup
-from ..utils.options import profile_opt, resolve_organization
+from ..utils.options import json_opt, profile_opt, resolve_organization
 
 ROLES = ["OWNER", "ADMIN", "MEMBER"]
 role_choice = click.Choice(ROLES, case_sensitive=False)
@@ -44,15 +45,18 @@ def _organizations_table(organizations: list[dict], personal: bool = False) -> T
 
 
 @click.group(invoke_without_command=True)
+@json_opt
 @click.pass_context
-def organizations(ctx):
+def organizations(ctx, **kwargs):
     """Organizations you are a member of. Commands act on one with
     `config organization ID|NAME`, `organization ID use`, `--org ID|NAME` at the
     end of a command or SATORI_ORGANIZATION, on your own account otherwise."""
     if ctx.invoked_subcommand is None:
-        stdout.print(
-            _organizations_table(client.get("/organizations").json(), personal=True)
-        )
+        items = client.get("/organizations").json()
+        if is_json_output():
+            stdout.print_json(data=items)
+        else:
+            stdout.print(_organizations_table(items, personal=True))
 
 
 @organizations.command(name="create")
@@ -74,8 +78,9 @@ def organizations_personal(profile: str):
 @click.group(
     cls=IdGroup, id_type=OrganizationParam(), invoke_without_command=True
 )
+@json_opt
 @click.pass_context
-def organization(ctx):
+def organization(ctx, **kwargs):
     """Show the organization ORGANIZATION (ID, name or Personal), or manage it
     with a subcommand"""
     if ctx.obj is PERSONAL and ctx.invoked_subcommand not in (None, "use"):
@@ -87,7 +92,10 @@ def organization(ctx):
             stdout.print(_organizations_table([], personal=True))
             return
         org = client.get(f"/organizations/{ctx.obj}").json()
-        stdout.print(_organizations_table([org]))
+        if is_json_output():
+            stdout.print_json(data=org)
+        else:
+            stdout.print(_organizations_table([org]))
 
 
 @organization.command(name="use")
@@ -124,9 +132,15 @@ def organization_delete(organization_id: int):
 
 
 @organization.command(name="members")
+@json_opt
 @click.pass_obj
-def organization_members(organization_id: int):
+def organization_members(organization_id: int, **kwargs):
     """List the members and their roles"""
+    if is_json_output():
+        stdout.print_json(
+            data=client.get(f"/organizations/{organization_id}/members").json()
+        )
+        return
     table = Table(show_header=True, header_style="bold")
     table.add_column("User ID")
     table.add_column("Name")

@@ -4,7 +4,9 @@ import rich_click as click
 from rich.table import Table
 
 from ..api import client
+from ..utils import options as opts
 from ..utils.console import stderr, stdout
+from ..utils.format import is_json_output
 
 NOTIFY_KEYS = (
     "default",
@@ -222,17 +224,22 @@ def _set_key(key: str, value: str) -> None:
     is_flag=True,
     help="Clear the setting (send null to the API)",
 )
+@opts.json_opt
 def settings(
     key: Optional[str] = None,
     value: Optional[str] = None,
     clear_value: bool = False,
+    **kwargs,
 ):
     """List, get, or set personal settings (name, github, AI, notification
     defaults, and fix_prs: open a pull request for each fix without asking)."""
     if key is None:
         if clear_value or value is not None:
             raise click.UsageError("--clear and VALUE require KEY")
-        _print_all(_fetch_settings())
+        if is_json_output():
+            stdout.print_json(data=_fetch_settings())
+        else:
+            _print_all(_fetch_settings())
         return
 
     key = key.lower()
@@ -244,7 +251,11 @@ def settings(
         return
 
     if value is None:
-        stdout.print(_get_value(_fetch_settings(), key))
+        current = _get_value(_fetch_settings(), key)
+        if is_json_output():
+            stdout.print_json(data={key: current})
+        else:
+            stdout.print(current)
         return
 
     if value == "":

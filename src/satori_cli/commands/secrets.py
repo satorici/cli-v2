@@ -5,7 +5,8 @@ from rich.table import Table
 
 from ..api import client
 from ..utils.console import stdout
-from ..utils.options import saved_repo_opt
+from ..utils.format import is_json_output
+from ..utils.options import json_opt, saved_repo_opt
 
 
 def _params(repository: str | None) -> dict:
@@ -21,12 +22,17 @@ def secrets():
 
 @secrets.command(name="list")
 @saved_repo_opt
-def list_secrets(repository: str | None):
+@json_opt
+def list_secrets(repository: str | None, **kwargs):
     """List saved secret names"""
+    items = client.get("/settings/secrets", params=_params(repository)).json()
+    if is_json_output():
+        stdout.print_json(data=items)
+        return
     table = Table(show_header=True, header_style="bold")
     table.add_column("Name")
     table.add_column("Saved at")
-    for secret in client.get("/settings/secrets", params=_params(repository)).json():
+    for secret in items:
         table.add_row(secret["name"], secret["created_at"])
     stdout.print(table)
 
