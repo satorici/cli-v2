@@ -145,6 +145,11 @@ def _show_execution(
         list_issues(page=1, quantity=200, execution_id=execution_id)
 
 
+def _reject_run_only_flags(flags: dict[str, bool], target: str) -> None:
+    if used := [name for name, given in flags.items() if given]:
+        raise click.UsageError(f"{', '.join(used)} not supported for {target}")
+
+
 @click.command()
 @run_source_arg
 @opts.playbook_opt
@@ -300,6 +305,24 @@ def run(
             {"cpu": cpu, "memory": memory, "image": image, "environment_variables": env}
         )
     )
+
+    # Only a run job takes these; a scan or a monitor would drop them silently
+    run_only_flags = {
+        "--count": count > 1,
+        "--notify": bool(notify),
+        "--expire": expire is not None,
+        "--save-files": save_files,
+        "--delete-report": delete_report,
+        "--delete-output": delete_output,
+        "--files": get_files,
+    }
+    # Checked before the playbook is uploaded
+    if local_playbook and local_playbook.monitor_expression:
+        _reject_run_only_flags(
+            run_only_flags, "a playbook with a cron or rate schedule"
+        )
+    elif repository:
+        _reject_run_only_flags(run_only_flags, "a repository scan")
 
     if playbook:
         playbook_data = playbook.playbook_data()
