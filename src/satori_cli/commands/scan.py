@@ -88,6 +88,8 @@ def scan(ctx, **kwargs):
 @opts.memory_opt
 @opts.cpu_opt
 @opts.image_opt
+@opts.os_opt
+@opts.timeout_opt
 @opts.json_opt
 @opts.visibility_opt
 def scan_create(
@@ -104,6 +106,8 @@ def scan_create(
     cpu: Optional[int],
     memory: Optional[int],
     image: Optional[str],
+    os_: str | None,
+    timeout: int | None,
     visibility: Optional[str],
     **kwargs,
 ):
@@ -126,9 +130,18 @@ def scan_create(
         input = local_playbook.get_inputs_from_env(input)
         container_settings = remove_none_values(local_playbook.container_settings)
 
+        if timeout is None:
+            timeout = local_playbook.execution_timeout
+
     container_settings.update(
         remove_none_values(
-            {"cpu": cpu, "memory": memory, "image": image, "environment_variables": env}
+            {
+                "cpu": cpu,
+                "memory": memory,
+                "image": image,
+                "os": os_.lower() if os_ else None,
+                "environment_variables": env,
+            }
         )
     )
 
@@ -146,6 +159,7 @@ def scan_create(
         "criteria": {"quantity": quantity},
         "container_settings": remove_none_values(container_settings),
         "visibility": visibility or "PRIVATE",
+        "execution_timeout": timeout,
     }
     if playbook_data is not None:
         body["playbook_source"] = playbook_data

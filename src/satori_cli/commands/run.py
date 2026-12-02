@@ -194,7 +194,7 @@ def _reject_run_only_flags(flags: dict[str, bool], target: str) -> None:
     deprecated="--save-output is deprecated, use --delete-output instead",
 )
 @click.option("--files", "-f", "get_files", is_flag=True)
-@click.option("--timeout", type=int)
+@opts.timeout_opt
 @click.option("--expire")
 @click.option(
     "--notify",
@@ -212,6 +212,7 @@ def _reject_run_only_flags(flags: dict[str, bool], target: str) -> None:
 @opts.cpu_opt
 @opts.memory_opt
 @opts.image_opt
+@opts.os_opt
 @opts.json_opt
 @opts.visibility_opt
 def run(
@@ -242,6 +243,7 @@ def run(
     cpu: Optional[int],
     memory: Optional[int],
     image: Optional[str],
+    os_: str | None,
     visibility: Optional[str],
     tags: Optional[tuple[tuple[str, str]]],
     timeout: Optional[int],
@@ -302,7 +304,13 @@ def run(
 
     container_settings.update(
         remove_none_values(
-            {"cpu": cpu, "memory": memory, "image": image, "environment_variables": env}
+            {
+                "cpu": cpu,
+                "memory": memory,
+                "image": image,
+                "os": os_.lower() if os_ else None,
+                "environment_variables": env,
+            }
         )
     )
 

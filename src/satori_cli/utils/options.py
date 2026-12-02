@@ -199,6 +199,13 @@ debug_opt = click.option(
 cpu_opt = click.option("--cpu", type=int)
 memory_opt = click.option("--memory", type=int)
 image_opt = click.option("--image")
+os_opt = click.option(
+    "--os",
+    "os_",
+    type=click.Choice(["linux", "windows"], case_sensitive=False),
+    help="Operating system of the execution container",
+)
+timeout_opt = click.option("--timeout", type=int, help="Execution timeout in seconds")
 json_opt = click.option(
     "--json", "json_", is_flag=True, default=False, callback=_json_callback
 )
