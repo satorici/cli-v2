@@ -1,3 +1,7 @@
+import hashlib
+import json
+from pathlib import Path
+
 import rich_click as click
 from click_option_group import MutuallyExclusiveOptionGroup, optgroup
 from httpx2 import HTTPStatusError
@@ -254,6 +258,105 @@ def issue_exploitability(finding_id: str, value: str, reason: str | None, **kwar
         stdout.print_json(res.json())
     else:
         stdout.print(f"Issue {finding_id} exploitability set to {normalized}")
+
+
+@issue.command(name="import-jsspector-fix")
+@click.argument(
+    "report",
+    type=click.Path(path_type=Path, exists=True, dir_okay=False, readable=True),
+)
+@click.option(
+    "--fingerprint",
+    required=True,
+    help="Exact JSSpector finding fingerprint to import from REPORT.",
+)
+@click.option(
+    "--attestation",
+    type=click.Path(path_type=Path, exists=True, dir_okay=False, readable=True),
+    required=True,
+    help="Validated JSSpector peer-review verdict approving this exact fix.",
+)
+@opts.json_opt
+@click.pass_obj
+def issue_import_jsspector_fix(
+    finding_id: str,
+    report: Path,
+    fingerprint: str,
+    attestation: Path,
+    **kwargs,
+):
+    """Attach one dynamically proven JSSpector fix to an existing finding.
+
+    This is intentionally narrower than a generic snapshot mutation: the report must contain the
+    exact fingerprint, a verified exploit and a non-empty proven diff. Backfill automation can
+    therefore update an existing Satori finding without creating a duplicate execution. The
+    peer-review verdict must approve the same fingerprint and exact diff.
+    """
+    if finding_id is None:
+        raise click.UsageError("Missing argument 'FINDING-ID'.")
+    try:
+        value = json.loads(report.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as error:
+        raise click.ClickException(
+            f"Could not read JSSpector report: {error}"
+        ) from error
+    findings = value.get("findings") if isinstance(value, dict) else None
+    if not isinstance(findings, list):
+        raise click.ClickException("JSSpector report has no findings array.")
+    matches = [
+        item
+        for item in findings
+        if isinstance(item, dict) and item.get("fingerprint") == fingerprint
+    ]
+    if len(matches) != 1:
+        raise click.ClickException(
+            f"Expected exactly one finding with fingerprint {fingerprint}; found {len(matches)}."
+        )
+    finding = matches[0]
+    exploitation = finding.get("exploitation")
+    fix = finding.get("fix")
+    if not isinstance(exploitation, dict) or exploitation.get("outcome") != "verified":
+        raise click.ClickException(
+            "The selected finding has no verified exploit proof."
+        )
+    if (
+        not isinstance(fix, dict)
+        or fix.get("outcome") != "proven"
+        or not isinstance(fix.get("diff"), str)
+        or not fix["diff"].strip()
+    ):
+        raise click.ClickException(
+            "The selected finding has no dynamically proven fix diff."
+        )
+    try:
+        verdict = json.loads(attestation.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as error:
+        raise click.ClickException(
+            f"Could not read JSSpector peer-review verdict: {error}"
+        ) from error
+    reviewed_fix = verdict.get("fix") if isinstance(verdict, dict) else None
+    diff_sha256 = hashlib.sha256(fix["diff"].encode()).hexdigest()
+    if (
+        not isinstance(verdict, dict)
+        or verdict.get("decision") != "publish_fixed"
+        or verdict.get("finding_fingerprint") != fingerprint
+        or not isinstance(reviewed_fix, dict)
+        or reviewed_fix.get("status") != "verified"
+        or reviewed_fix.get("diff_sha256") != diff_sha256
+        or reviewed_fix.get("exploit_blocked") is not True
+        or reviewed_fix.get("legitimate_behavior_preserved") is not True
+    ):
+        raise click.ClickException(
+            "The peer-review verdict does not approve this exact proven fix."
+        )
+    res = client.patch(
+        f"/findings/{finding_id}",
+        json={"snapshot_patch": {"fix": fix}},
+    )
+    if is_json_output():
+        stdout.print_json(res.json())
+    else:
+        stdout.print(f"Imported proven JSSpector fix into issue {finding_id}")
 
 
 @issue.command(name="comment")
