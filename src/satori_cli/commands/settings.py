@@ -23,7 +23,7 @@ NOTIFY_KEYS = (
 NOTIFY_DEFAULTS = frozenset({"slack", "email", "discord", "telegram"})
 AI_PROVIDERS = ("anthropic", "openai", "openrouter")
 AI_CREDENTIAL_KEYS = tuple(f"ai.{p}" for p in AI_PROVIDERS)
-PLAYBOOKS_KEYS = ("ai.playbooks.model", "ai.playbooks.provider", "ai.playbooks.budget")
+PLAYBOOKS_KEYS = ("ai.playbooks.provider", "ai.playbooks.budget")
 PLAYBOOKS_BUDGET_MAX = 1000
 FIX_PRS_VALUES = ("true", "false")
 SETTINGS_KEYS = (
@@ -215,7 +215,6 @@ def _print_all(settings: dict[str, Any]) -> None:
     playbooks = _playbooks(settings)
     ai_rows.extend(
         [
-            ("ai.playbooks.model", _display(playbooks.get("model"))),
             ("ai.playbooks.provider", _display(playbooks.get("provider"))),
             ("ai.playbooks.budget", _budget_display(playbooks.get("budget"))),
         ]
@@ -419,9 +418,10 @@ def settings(ctx, **kwargs):
     AI keys: ai.provider, ai.model_id, ai.anthropic and ai.openai (API keys),
     ai.openrouter (OAuth only: use `settings connect openrouter`; clearing it
     disconnects), and the defaults for official playbooks that call an LLM
-    through Satori: ai.playbooks.model, ai.playbooks.provider and
-    ai.playbooks.budget (max USD per execution, more than 0 and at most 1000,
-    default 10; clearing resets it).
+    through Satori: ai.playbooks.provider (the one OpenRouter provider to use)
+    and ai.playbooks.budget (max USD per execution, more than 0 and at most
+    1000, default 10; clearing resets it). Those playbooks pick their own
+    model, or take the job's MODEL parameter.
     """
     if ctx.invoked_subcommand is None:
         _show(None)

@@ -457,11 +457,7 @@ OPENROUTER = {
 def _payload(openrouter=None, playbooks=None) -> dict:
     payload = copy.deepcopy(FULL_PAYLOAD)
     payload["ai"]["openrouter"] = openrouter
-    payload["ai"]["playbooks"] = playbooks or {
-        "model": "anthropic/claude-sonnet-4.5",
-        "provider": "anthropic",
-        "budget": 10,
-    }
+    payload["ai"]["playbooks"] = playbooks or {"provider": "anthropic", "budget": 10}
     return payload
 
 
@@ -531,11 +527,9 @@ def test_settings_sets_and_clears_the_playbooks_defaults(monkeypatch):
     bodies = _capture_patch(monkeypatch)
 
     for args in (
-        ["ai.playbooks.model", "openai/gpt-4.1"],
         ["set", "ai.playbooks.provider", "azure"],
         ["ai.playbooks.budget", "25"],
         ["set", "ai.playbooks.budget", "2.5"],
-        ["ai.playbooks.model", "--clear"],
         ["clear", "ai.playbooks.provider"],
         ["clear", "ai.playbooks.budget"],
     ):
@@ -543,11 +537,9 @@ def test_settings_sets_and_clears_the_playbooks_defaults(monkeypatch):
         assert result.exit_code == 0, (args, result.output)
 
     assert bodies == [
-        {"ai": {"playbooks": {"model": "openai/gpt-4.1"}}},
         {"ai": {"playbooks": {"provider": "azure"}}},
         {"ai": {"playbooks": {"budget": 25}}},
         {"ai": {"playbooks": {"budget": 2.5}}},
-        {"ai": {"playbooks": {"model": None}}},
         {"ai": {"playbooks": {"provider": None}}},
         {"ai": {"playbooks": {"budget": None}}},
     ]
@@ -608,7 +600,6 @@ def test_settings_lists_openrouter_and_playbooks(monkeypatch):
     assert ai["ai.openrouter.used"] == "$10.00"
     assert ai["ai.openrouter.remaining"] == "$40.00"
     assert ai["ai.openrouter.expires_at"] == "never"
-    assert ai["ai.playbooks.model"] == "anthropic/claude-sonnet-4.5"
     assert ai["ai.playbooks.provider"] == "anthropic"
     assert ai["ai.playbooks.budget"] == "$10.00 per execution"
     assert err == []
@@ -626,7 +617,7 @@ def test_settings_lists_no_openrouter_connection(monkeypatch):
     ai = _table_dict(out[2])
     assert ai["ai.openrouter"] == "(not set)"
     assert "ai.openrouter.state" not in ai
-    assert ai["ai.playbooks.model"] == "(not set)"
+    assert "ai.playbooks.model" not in ai
     assert err == []
 
 
@@ -669,12 +660,11 @@ def test_settings_gets_openrouter_and_playbooks_keys(monkeypatch):
     )
     out, _ = _capture_output(monkeypatch)
 
-    for key in ("ai.openrouter", "ai.playbooks.model", "ai.playbooks.provider", "ai.playbooks.budget"):
+    for key in ("ai.openrouter", "ai.playbooks.provider", "ai.playbooks.budget"):
         assert CliRunner().invoke(settings, [key]).exit_code == 0
 
     assert out == [
         "connected (oauth, rejected)",
-        "anthropic/claude-sonnet-4.5",
         "anthropic",
         "10",
     ]
@@ -825,3 +815,10 @@ def test_connect_openrouter_keeps_polling_through_network_errors(monkeypatch):
 
 def test_connect_rejects_other_providers():
     assert CliRunner().invoke(settings, ["connect", "anthropic"]).exit_code != 0
+
+
+def test_the_playbooks_take_no_model(monkeypatch):
+    # They pick their own model, or take the job's MODEL parameter
+    result = CliRunner().invoke(settings, ["set", "ai.playbooks.model", "z-ai/glm"])
+
+    assert result.exit_code != 0

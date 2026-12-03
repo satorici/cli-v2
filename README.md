@@ -197,7 +197,7 @@ Keys: `name`, `github`, `fix_prs`, the notification keys (`default`, `email`,
 | `ai.provider`, `ai.model_id` | The provider (`anthropic`, `openai`, `openrouter`) and model Satori's AI features use for you |
 | `ai.anthropic`, `ai.openai` | Your API key for that provider (shown only as configured / not set) |
 | `ai.openrouter` | Your OpenRouter connection. It is made with OAuth only: `settings ai.openrouter KEY` is refused, use `settings connect openrouter`. `settings clear ai.openrouter` disconnects it |
-| `ai.playbooks.model`, `ai.playbooks.provider` | Model, and optionally the OpenRouter provider that serves it, for the official playbooks that call an LLM through Satori's proxy (e.g. JSSpector AI). A provider needs a model and must serve it |
+| `ai.playbooks.provider` | The one OpenRouter provider (the company whose servers run the model, e.g. `anthropic`) that official playbooks calling an LLM through Satori's proxy (e.g. JSSpector AI) must use; empty lets OpenRouter choose. Those playbooks pick their own model, or take the job's `MODEL` parameter |
 | `ai.playbooks.budget` | Most those playbooks may spend per execution, in USD: more than 0 and at most 1000 (default 10) |
 
 Clearing a playbooks key resets it to the default. When the API refuses a value, the CLI
