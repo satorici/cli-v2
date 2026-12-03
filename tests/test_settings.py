@@ -489,14 +489,14 @@ def _capture_output(monkeypatch) -> tuple[list, list]:
     ["ai.openrouter", "sk-or-v1-abc"],
     ["set", "ai.openrouter", "sk-or-v1-abc"],
 ])
-def test_settings_refuses_to_send_an_openrouter_key(monkeypatch, args):
-    _no_patch(monkeypatch)
-    _, err = _capture_output(monkeypatch)
+def test_settings_stores_a_pasted_openrouter_key(monkeypatch, args):
+    bodies = _capture_patch(monkeypatch)
+    _capture_output(monkeypatch)
 
     result = CliRunner().invoke(settings, args)
 
-    assert result.exit_code == 1
-    assert "satori-v2 settings connect openrouter" in " ".join(err)
+    assert result.exit_code == 0, result.output
+    assert bodies == [{"ai": {"credentials": {"openrouter": "sk-or-v1-abc"}}}]
 
 
 @pytest.mark.parametrize("args", [

@@ -40,10 +40,6 @@ NOT_SET = "(not set)"
 CONFIGURED = "configured"
 
 OPENROUTER_KEYS_URL = "https://openrouter.ai/settings/keys"
-OPENROUTER_CONNECT_HINT = (
-    "OpenRouter connects with OAuth, not a pasted key: run "
-    "`satori-v2 settings connect openrouter`"
-)
 CONNECT_PROVIDERS = ("openrouter",)
 CONNECT_POLL_INTERVAL_S = 3
 CONNECT_TIMEOUT_S = 300
@@ -339,10 +335,6 @@ def _set_key(key: str, value: str) -> None:
             stderr.print("Select an AI provider first: settings ai.provider PROVIDER")
             raise SystemExit(1)
         _patch({"ai": {"provider": provider, "model_id": value}})
-    elif key == "ai.openrouter":
-        # the API refuses a pasted OpenRouter key: never send it
-        stderr.print(f"Cannot set ai.openrouter. {OPENROUTER_CONNECT_HINT}")
-        raise SystemExit(1)
     elif key == "ai.playbooks.budget":
         _patch({"ai": {"playbooks": {"budget": _parse_budget(value)}}})
     elif key in PLAYBOOKS_KEYS:
@@ -415,9 +407,9 @@ def settings(ctx, **kwargs):
     settings connect openrouter   connect OpenRouter through its consent page
 
     \b
-    AI keys: ai.provider, ai.model_id, ai.anthropic and ai.openai (API keys),
-    ai.openrouter (OAuth only: use `settings connect openrouter`; clearing it
-    disconnects), and the defaults for official playbooks that call an LLM
+    AI keys: ai.provider, ai.model_id, ai.anthropic, ai.openai and
+    ai.openrouter (API keys; OpenRouter also connects with
+    `settings connect openrouter`, clearing it disconnects), and the defaults for official playbooks that call an LLM
     through Satori: ai.playbooks.provider (the one OpenRouter provider to use)
     and ai.playbooks.budget (max USD per execution, more than 0 and at most
     1000, default 10; clearing resets it). Those playbooks pick their own
