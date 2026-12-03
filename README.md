@@ -98,6 +98,7 @@ Running `satori-v2` with no subcommand lists your jobs (dashboard). Use `--publi
 | `organizations` | List your organizations; `organizations create NAME`, `organizations personal` (act on your own account again) |
 | `organization` | Show or manage an organization (see subcommands below) |
 | `shell` | Group for interactive SSH shells (see subcommands below); with no subcommand, opens a shell for an execution or new session |
+| `settings` | List, show, set or clear your personal settings, and connect OpenRouter (see below) |
 
 ### `execution` subcommands
 
@@ -177,6 +178,39 @@ plan). Commands act on your own account unless an organization is selected with
 | Subcommand | Description |
 | --- | --- |
 | `shell sessions` | List SSH shell sessions (paginated); supports `--page`, `--quantity`, `--json` |
+
+### `settings`
+
+| Usage | Description |
+| --- | --- |
+| `settings` | List every setting (`--json` for the raw API answer) |
+| `settings KEY` | Show one setting |
+| `settings KEY VALUE` / `settings set KEY VALUE` | Set it |
+| `settings KEY --clear` / `settings clear KEY` | Clear it |
+| `settings connect openrouter [--no-browser]` | Connect OpenRouter with OAuth (see below) |
+
+Keys: `name`, `github`, `fix_prs`, the notification keys (`default`, `email`,
+`slack_workspace`, `slack_channel`, `discord`, `telegram`) and the AI keys:
+
+| Key | Description |
+| --- | --- |
+| `ai.provider`, `ai.model_id` | The provider (`anthropic`, `openai`, `openrouter`) and model Satori's AI features use for you |
+| `ai.anthropic`, `ai.openai` | Your API key for that provider (shown only as configured / not set) |
+| `ai.openrouter` | Your OpenRouter connection. It is made with OAuth only: `settings ai.openrouter KEY` is refused, use `settings connect openrouter`. `settings clear ai.openrouter` disconnects it |
+| `ai.playbooks.model`, `ai.playbooks.provider` | Model, and optionally the OpenRouter provider that serves it, for the official playbooks that call an LLM through Satori's proxy (e.g. JSSpector AI). A provider needs a model and must serve it |
+| `ai.playbooks.budget` | Most those playbooks may spend per execution, in USD: more than 0 and at most 1000 (default 10) |
+
+Clearing a playbooks key resets it to the default. When the API refuses a value, the CLI
+prints its reason.
+
+`settings connect openrouter` opens OpenRouter's consent page in your browser (`--no-browser`
+only prints the URL) and waits up to 5 minutes for the connection. After you approve,
+OpenRouter sends the browser to the Satori dashboard, which finishes the connection; if the
+wait times out or you press Ctrl+C, the dashboard still finishes it, and
+`settings ai.openrouter` shows whether it did. The settings list shows the connection's
+source, state, cap, usage and expiry, and warns when OpenRouter rejects the key (reconnect)
+or less than 10% of its cap is left. Disconnecting only makes Satori forget the key: to
+revoke it on OpenRouter as well, delete it at https://openrouter.ai/settings/keys.
 
 ## MCP server (Cursor, Claude Code, Codex)
 
