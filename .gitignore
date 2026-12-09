@@ -155,3 +155,5 @@ zz*
 api.md
 .planner-ai/
 .pyspector_cache/
+.playwright-mcp/
+.testmondata*

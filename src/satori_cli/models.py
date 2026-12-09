@@ -2,6 +2,7 @@ import os
 import re
 import tarfile
 import time
+from collections.abc import Collection
 from hashlib import sha256
 from io import BytesIO
 from pathlib import Path
@@ -176,11 +177,13 @@ class Playbook:
 
         return None
 
-    def playbook_data(self):
+    def playbook_data(self, drop_inputs: Collection[str] = ()):
+        """``drop_inputs``: top-level inputs the job passes as parameters, see
+        ``bundler.drop_root_inputs``."""
         if self.type == "URL":
             return self._arg
 
-        bundle = make_bundle(self._arg)
+        bundle = make_bundle(self._arg, drop_inputs)
         bundle_sha256 = sha256(bundle).hexdigest()
 
         if not (bundle_id := BundleCache.get_bundle_id(bundle_sha256)):
@@ -276,7 +279,7 @@ class Source:
             res = httpx2.post(data["url"], data=data["fields"], files={"file": f})
             res.raise_for_status()
 
-    def playbook_data(self):
+    def playbook_data(self, drop_inputs: Collection[str] = ()):
         if self.type == "URL":
             return self._arg
         elif self.type == "SCRIPT":
@@ -294,6 +297,6 @@ class Source:
 
             return f"bundle://{bundle_id}"
         elif self.playbook:
-            return self.playbook.playbook_data()
+            return self.playbook.playbook_data(drop_inputs)
         else:
             raise SatoriError("No playbook provided")

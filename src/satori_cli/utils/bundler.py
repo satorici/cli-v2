@@ -1,4 +1,4 @@
-from collections.abc import Generator
+from collections.abc import Collection, Generator
 from io import BytesIO
 from pathlib import Path
 from typing import Union
@@ -27,10 +27,46 @@ def dump_file_uris(playbook_obj: dict) -> Generator[str, None, None]:
                 yield from (i for i in value if i.startswith("file://"))
 
 
-def make_bundle(playbook_path: Union[str, Path]) -> bytes:
+def is_input_node(value: object) -> bool:
+    return (
+        isinstance(value, list)
+        and len(value) > 0
+        and all(isinstance(i, list) for i in value)
+    )
+
+
+def drop_root_inputs(playbook_raw: bytes, names: Collection[str]) -> bytes:
+    """The playbook without its top-level input definitions named ``names``.
+
+    The server resolves a variable from the closest definition, so an input defined at the
+    root of the playbook wins over a job parameter of the same name (in an imported playbook
+    the parameter wins). Dropping the root definition lets the parameter replace it; the
+    YAML is only rewritten when something is dropped.
+    """
+    playbook_obj = yaml.safe_load(playbook_raw)
+    if not isinstance(playbook_obj, dict):
+        return playbook_raw
+    drop = [k for k in names if is_input_node(playbook_obj.get(k))]
+    if not drop:
+        return playbook_raw
+    for key in drop:
+        del playbook_obj[key]
+    return yaml.safe_dump(playbook_obj, sort_keys=False, allow_unicode=True).encode()
+
+
+def make_bundle(
+    playbook_path: Union[str, Path], drop_inputs: Collection[str] = ()
+) -> bytes:
+    """Zip the playbook (as ``.satori.yml``) with the files it references.
+
+    ``drop_inputs``: top-level inputs to remove, see ``drop_root_inputs``.
+    """
     with open(playbook_path, "rb") as f:
         playbook_raw = f.read()
         playbook_obj = yaml.safe_load(playbook_raw)
+
+    if drop_inputs:
+        playbook_raw = drop_root_inputs(playbook_raw, drop_inputs)
 
     playbook_dir = Path(playbook_path).parent
     # Imported playbooks may import other files too; follow them

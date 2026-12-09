@@ -2,18 +2,24 @@
 settings:
   name: Quality checks (python/uv)
   image: ghcr.io/astral-sh/uv:python3.12-bookworm-slim
+# Defaults for a full run; `satori-v2 local --changed` (or run_local changed=true) passes
+# the changed files and the git ref instead.
+CHANGED_FILES:
+- - "."
+CHANGED_SINCE:
+- - ""
 install:
 - uv sync --all-groups
 lint:
   ruff_check:
     setSeverity: 4
     run:
-    - uvx --from ruff==0.17.0 ruff check --output-format=json .
+    - uvx --from ruff==0.17.0 ruff check --force-exclude --output-format=json ${{CHANGED_FILES}}
 format:
   ruff_format:
     setSeverity: 5
     run:
-    - uvx --from ruff==0.17.0 ruff format --check .
+    - uvx --from ruff==0.17.0 ruff format --force-exclude --check ${{CHANGED_FILES}}
 types:
   pyrefly:
     assertReturnCode: 0
@@ -24,8 +30,10 @@ unit:
   pytest:
     assertReturnCode: 0
     setSeverity: 2
+    setShell: true
     run:
-    - uv run pytest -q
+    # Changed runs only the tests whose code changed (pytest-testmon); full runs everything.
+    - if [ -n "${{CHANGED_SINCE}}" ]; then uv run pytest -q --testmon; else uv run pytest -q; fi
 security:
   pyspector:
     setSeverity: 1

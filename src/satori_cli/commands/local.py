@@ -15,6 +15,7 @@ from ..exceptions import SatoriError
 from ..models import Playbook
 from ..utils import options as opts
 from ..utils.arguments import Source, source_arg
+from ..utils.changed import CHANGED_INPUTS, changed_scope
 from ..utils.console import format_raw_results, stderr, stdout
 from ..utils.execution.models import CommandLine, Result
 from ..utils.format import is_json_output
@@ -47,6 +48,21 @@ def _verify_execution(execution_id: str, min_severity: str | None = None) -> Non
 @opts.data_file_opt
 @click.option("--timeout", type=int)
 @click.option("--run", multiple=True)
+@click.option(
+    "--changed",
+    is_flag=True,
+    help=(
+        "Run only what your changes affect: pass the changed files to the playbook as "
+        "${{CHANGED_FILES}} and the git ref as ${{CHANGED_SINCE}}. Runs everything when "
+        "nothing changed or a manifest, lockfile or tool config did."
+    ),
+)
+@click.option(
+    "--since",
+    metavar="REF",
+    help="With --changed, compare against this git ref (default HEAD: uncommitted and "
+    "untracked files). Implies --changed.",
+)
 @opts.visibility_opt
 @click.option("--tag", "-t", "tags", multiple=True, type=(str, str))
 @click.option("--output", "-o", "show_output", is_flag=True)
@@ -74,6 +90,8 @@ def local(
     data_file: Optional[tuple[str]],
     timeout: Optional[int],
     run: Optional[tuple[str]],
+    changed: bool,
+    since: Optional[str],
     visibility: Optional[str],
     tags: Optional[tuple[tuple[str, str]]],
     show_output: bool,
@@ -89,11 +107,34 @@ def local(
         raise click.UsageError("--verify requires --repo so findings can be resolved.")
     if repository and wildcard_owner(repository):
         raise click.UsageError("wildcard is not supported on local")
+    changed = changed or since is not None
+    if changed and repository:
+        raise click.UsageError(
+            "--changed runs on your checkout; a --repo clone has no changes."
+        )
 
     input = opts.apply_splits(input, split)
     input = opts.apply_data_files(input, data_file)
 
-    playbook_data = playbook.playbook_data() if playbook else source.playbook_data()
+    drop_inputs: tuple[str, ...] = ()
+    if changed:
+        scope = changed_scope(
+            require_git(),
+            source._arg if source.type == "DIR" else ".",
+            since or "HEAD",
+        )
+        if not is_json_output():
+            stderr.print(f"Scope: {scope.describe()}")
+        if scope.mode == "changed":
+            # Explicit -d values win over the detected ones.
+            input = scope.parameters() | (input or {})
+            drop_inputs = CHANGED_INPUTS
+
+    playbook_data = (
+        playbook.playbook_data(drop_inputs)
+        if playbook
+        else source.playbook_data(drop_inputs)
+    )
 
     if tags:
         tags_obj = {k: v for k, v in tags}
@@ -184,7 +225,8 @@ def local(
                 with Live(make_grid(), console=stdout, refresh_per_second=10) as live:
                     outcome = run_job(on_running, on_job, results)
                     p.update(
-                        task, description="Timeout" if outcome.timed_out else "Completed"
+                        task,
+                        description="Timeout" if outcome.timed_out else "Completed",
                     )
                     execution_id = outcome.execution_id
                     report_ids = [execution_id] if execution_id is not None else None
@@ -288,9 +330,7 @@ def local(
                             [execution_id] if execution_id is not None else None
                         )
                         stdout.print(
-                            JobWrapper(
-                                outcome.job, compact=True, report_ids=report_ids
-                            )
+                            JobWrapper(outcome.job, compact=True, report_ids=report_ids)
                         )
 
             report = outcome.report
