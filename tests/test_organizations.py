@@ -4,6 +4,22 @@ from click.testing import CliRunner
 from satori_cli.commands.organization import organization, organizations
 
 ORG = {"id": 7, "name": "Acme", "plan": "ENTERPRISE", "role": "OWNER"}
+OWN = {
+    "id": 4,
+    "name": "Personal",
+    "plan": "PRO",
+    "role": "OWNER",
+    "personal": True,
+    "owner": {"user_id": 3, "name": "mariano"},
+}
+SHARED = {
+    "id": 9,
+    "name": "Personal",
+    "plan": "COMMUNITY",
+    "role": "MEMBER",
+    "personal": True,
+    "owner": {"user_id": 8, "name": "juan"},
+}
 
 
 class _FakeResponse:
@@ -44,7 +60,7 @@ def _saved(monkeypatch) -> list:
 
 
 def test_organizations_list(monkeypatch):
-    requests = _record(monkeypatch, "get", [ORG])
+    requests = _record(monkeypatch, "get", [OWN, ORG, SHARED])
     printed = _printed(monkeypatch)
 
     result = CliRunner().invoke(organizations, [])
@@ -52,9 +68,13 @@ def test_organizations_list(monkeypatch):
     assert result.exit_code == 0, result.output
     assert requests == [("/organizations", None)]
     table = printed[0]
-    assert list(table.columns[0]._cells) == ["-", "7"]
-    assert list(table.columns[1]._cells) == ["Personal", "Acme"]
-    assert list(table.columns[3]._cells) == ["-", "OWNER"]
+    assert list(table.columns[0]._cells) == ["4", "7", "9"]
+    assert list(table.columns[1]._cells) == [
+        "Personal (mariano)",
+        "Acme",
+        "Personal (juan)",
+    ]
+    assert list(table.columns[3]._cells) == ["OWNER", "OWNER", "MEMBER"]
 
 
 def test_organizations_create(monkeypatch):
@@ -88,15 +108,29 @@ def test_organization_show(monkeypatch):
     assert list(printed[0].columns[1]._cells) == ["Acme"]
 
 
-def test_organization_personal_shows_only_personal(monkeypatch):
-    requests = _record(monkeypatch, "get", ORG)
+def test_organization_personal_shows_its_owner(monkeypatch):
+    requests = _record(monkeypatch, "get", [OWN, ORG, SHARED])
     printed = _printed(monkeypatch)
 
     result = CliRunner().invoke(organization, ["Personal"])
 
     assert result.exit_code == 0, result.output
-    assert requests == []
-    assert list(printed[0].columns[1]._cells) == ["Personal"]
+    assert requests == [("/organizations", None)]
+    table = printed[0]
+    assert list(table.columns[0]._cells) == ["4"]
+    assert list(table.columns[1]._cells) == ["Personal (mariano)"]
+    assert list(table.columns[2]._cells) == ["PRO"]
+    assert list(table.columns[3]._cells) == ["OWNER"]
+
+
+def test_another_users_personal_account_by_id(monkeypatch):
+    _record(monkeypatch, "get", SHARED)
+    printed = _printed(monkeypatch)
+
+    result = CliRunner().invoke(organization, ["9"])
+
+    assert result.exit_code == 0, result.output
+    assert list(printed[0].columns[1]._cells) == ["Personal (juan)"]
 
 
 def test_organization_personal_use(monkeypatch):
@@ -111,14 +145,42 @@ def test_organization_personal_use(monkeypatch):
     assert saved == [("organization", "null", "work")]
 
 
-def test_organization_personal_rejects_management(monkeypatch):
-    requests = _record(monkeypatch, "delete")
+def test_organization_personal_add_invites_to_your_personal_account(monkeypatch):
+    _record(monkeypatch, "get", [OWN, ORG, SHARED])
+    requests = _record(monkeypatch, "post", {"user_id": 5, "role": "MEMBER"})
+    _printed(monkeypatch)
 
-    for args in (["delete", "--yes"], ["members"]):
-        result = CliRunner().invoke(organization, ["Personal", *args])
-        assert result.exit_code != 0
+    result = CliRunner().invoke(organization, ["Personal", "add", "a@b.c"])
 
-    assert requests == []
+    assert result.exit_code == 0, result.output
+    assert requests == [
+        ("/organizations/4/members", {"email": "a@b.c", "role": "MEMBER"})
+    ]
+
+
+def test_organization_personal_members(monkeypatch):
+    member = {"user_id": 3, "name": "mariano", "email": None, "role": "OWNER"}
+    requests = []
+
+    def get(path, **kwargs):
+        requests.append(path)
+        return _FakeResponse([OWN, ORG] if path == "/organizations" else [member])
+
+    monkeypatch.setattr("satori_cli.commands.organization.client.get", get)
+    _printed(monkeypatch)
+
+    result = CliRunner().invoke(organization, ["personal", "members"])
+
+    assert result.exit_code == 0, result.output
+    assert requests == ["/organizations", "/organizations/4/members"]
+
+
+def test_personal_accounts_are_not_resolved_by_name(monkeypatch):
+    _record(monkeypatch, "get", [OWN, SHARED])
+
+    result = CliRunner().invoke(organization, ["--json", "Personal (juan)"])
+
+    assert result.exit_code != 0
 
 
 def test_organization_by_name(monkeypatch):

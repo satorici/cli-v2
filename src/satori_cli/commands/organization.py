@@ -6,7 +6,12 @@ from ..config import config
 from ..utils.console import stdout
 from ..utils.format import is_json_output
 from ..utils.groups import IdGroup
-from ..utils.options import json_opt, profile_opt, resolve_organization
+from ..utils.options import (
+    json_opt,
+    organization_label,
+    profile_opt,
+    resolve_organization,
+)
 
 ROLES = ["OWNER", "ADMIN", "MEMBER"]
 role_choice = click.Choice(ROLES, case_sensitive=False)
@@ -31,32 +36,49 @@ def _use_personal(profile: str):
     stdout.print("Using your own account")
 
 
-def _organizations_table(organizations: list[dict], personal: bool = False) -> Table:
+def _list_organizations() -> list[dict]:
+    """Yours, your personal account first, listed on your own account"""
+    config["organization"] = None
+    return client.get("/organizations").json()
+
+
+def _own_personal() -> dict:
+    """Your personal account: you are the OWNER of no other one"""
+    return next(
+        org
+        for org in _list_organizations()
+        if org.get("personal") and org["role"] == "OWNER"
+    )
+
+
+def _organizations_table(organizations: list[dict]) -> Table:
     table = Table(show_header=True, header_style="bold")
     table.add_column("ID")
     table.add_column("Name")
     table.add_column("Plan")
     table.add_column("Your role")
-    if personal:
-        table.add_row("-", "Personal", "-", "-")
     for org in organizations:
-        table.add_row(str(org["id"]), org["name"], org["plan"], org["role"])
+        table.add_row(str(org["id"]), organization_label(org), org["plan"], org["role"])
     return table
+
+
+def _print_organizations(organizations: list[dict]):
+    if is_json_output():
+        stdout.print_json(data=organizations)
+    else:
+        stdout.print(_organizations_table(organizations))
 
 
 @click.group(invoke_without_command=True)
 @json_opt
 @click.pass_context
 def organizations(ctx, **kwargs):
-    """Organizations you are a member of. Commands act on one with
-    `config organization ID|NAME`, `organization ID use`, `--org ID|NAME` at the
-    end of a command or SATORI_ORGANIZATION, on your own account otherwise."""
+    """Your personal account and the organizations you are a member of. Commands
+    act on one with `config organization ID|NAME`, `organization ID use`, `--org
+    ID|NAME` at the end of a command or SATORI_ORGANIZATION, on your own account
+    otherwise."""
     if ctx.invoked_subcommand is None:
-        items = client.get("/organizations").json()
-        if is_json_output():
-            stdout.print_json(data=items)
-        else:
-            stdout.print(_organizations_table(items, personal=True))
+        _print_organizations(_list_organizations())
 
 
 @organizations.command(name="create")
@@ -81,17 +103,18 @@ def organizations_personal(profile: str):
 @json_opt
 @click.pass_context
 def organization(ctx, **kwargs):
-    """Show the organization ORGANIZATION (ID, name or Personal), or manage it
-    with a subcommand"""
+    """Show the organization ORGANIZATION (ID, name or Personal, your personal
+    account), or manage it with a subcommand. Add members to your personal account
+    to share it with them."""
     if ctx.obj is PERSONAL and ctx.invoked_subcommand not in (None, "use"):
-        raise click.UsageError("Personal is your own account, not an organization")
+        ctx.obj = _own_personal()["id"]
     if ctx.invoked_subcommand is None:
         if ctx.obj is None:
             raise click.UsageError("Missing argument 'ORGANIZATION'.")
         if ctx.obj is PERSONAL:
-            stdout.print(_organizations_table([], personal=True))
-            return
-        org = client.get(f"/organizations/{ctx.obj}").json()
+            org = _own_personal()
+        else:
+            org = client.get(f"/organizations/{ctx.obj}").json()
         if is_json_output():
             stdout.print_json(data=org)
         else:

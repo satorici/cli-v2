@@ -6,7 +6,7 @@ from httpx2 import HTTPStatusError
 from ..api import client
 from ..config import config
 from ..utils.console import stderr, stdout
-from ..utils.options import profile_opt, resolve_organization
+from ..utils.options import organization_label, profile_opt, resolve_organization
 
 
 @click.command("config")
@@ -48,7 +48,9 @@ def config_(key: str | None, value: str | None, **kwargs):
         config["organization"] = None
         org = client.get(f"/organizations/{organization_id}").json()
         config.save(key, str(organization_id), kwargs["profile"])
-        stdout.print(f"Using organization {organization_id} ({org['name']}) by default")
+        stdout.print(
+            f"Using organization {organization_id} ({organization_label(org)}) by default"
+        )
         return
 
     config.save(key, value, kwargs["profile"])
@@ -67,4 +69,4 @@ def _show_organization(profile: str):
         stdout.print(organization_id)
         stderr.print(f"Organization {organization_id} not found in profile {profile}")
         return
-    stdout.print(f"{organization_id} ({org['name']})")
+    stdout.print(f"{organization_id} ({organization_label(org)})")

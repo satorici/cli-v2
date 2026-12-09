@@ -10,7 +10,9 @@ from ..utils.format import is_json_output
 
 def _organization_label(organization) -> str:
     try:
-        name = client.get(f"/organizations/{organization}").json()["name"]
+        name = opts.organization_label(
+            client.get(f"/organizations/{organization}").json()
+        )
     except HTTPStatusError:
         return str(organization)
     return f"{name} ({organization})"

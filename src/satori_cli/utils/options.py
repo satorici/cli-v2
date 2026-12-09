@@ -143,18 +143,28 @@ def _format_callback(ctx, name, value):
     return value
 
 
+def organization_label(org: dict) -> str:
+    """An organization's name, `Personal (owner)` for a personal account"""
+    if not org.get("personal"):
+        return org.get("name") or ""
+    owner = (org.get("owner") or {}).get("name")
+    return f"Personal ({owner})" if owner else "Personal"
+
+
 def resolve_organization(value: str) -> int:
     """The ID of the organization VALUE, an ID or the name of one of yours"""
     if value.isdigit():
         return int(value)
 
     # names are not unique, so a name must match exactly one of your organizations;
-    # listed on your own account, not scoped to a saved organization
+    # listed on your own account, not scoped to a saved organization. Personal
+    # accounts are all named Personal: they go by ID.
     config["organization"] = None
     matches = [
         org
         for org in client.get("/organizations").json()
-        if (org.get("name") or "").casefold() == value.casefold()
+        if not org.get("personal")
+        and (org.get("name") or "").casefold() == value.casefold()
     ]
     if not matches:
         raise click.BadParameter(f"no organization named '{value}'")
