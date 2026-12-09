@@ -4,12 +4,17 @@ import os
 import shlex
 import signal
 from asyncio import StreamReader, subprocess
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Iterator
 from itertools import groupby
 from time import perf_counter
 
 from .models import CommandData, CommandLine, FileBasedResultCache, Result, ResultCache
-from .utils import replace_results, replace_testcase
+from .utils import (
+    RESULT_REF_PATTERN,
+    parse_result_ref,
+    replace_results,
+    replace_testcase,
+)
 
 log = logging.getLogger("runner")
 log.setLevel(logging.INFO)
@@ -128,6 +133,43 @@ class TimedOut(Exception): ...
 class Stopped(Exception): ...
 
 
+def _references(clines: list[CommandLine]) -> set[str]:
+    """Paths (``a:b`` form) of the results the commands of a group read."""
+    refs: set[str] = set()
+    for cl in clines:
+        for ref in RESULT_REF_PATTERN.findall(cl["original"]):
+            refs.add(parse_result_ref(ref)[0].replace(".", ":"))
+    return refs
+
+
+def _batches(
+    groups: Iterable[tuple[str, CommandData, list[CommandLine]]],
+) -> Iterator[list[tuple[str, CommandData, list[CommandLine]]]]:
+    """Split the groups into batches that run at the same time.
+
+    Consecutive groups with ``setParallel`` (their own or inherited, e.g. from the playbook
+    root) share a batch. A group without it, an ``install`` group, or one that reads the
+    output of a group already in the batch runs in a batch of its own (or starts the next).
+    """
+    batch: list[tuple[str, CommandData, list[CommandLine]]] = []
+    paths: set[str] = set()
+    for group in groups:
+        path, data, clines = group
+        joinable = bool(
+            data["settings"].get("setParallel")
+        ) and "install" not in path.split(":")
+        if batch and (not joinable or _references(clines) & paths):
+            yield batch
+            batch, paths = [], set()
+        batch.append(group)
+        paths.add(path)
+        if not joinable:
+            yield batch
+            batch, paths = [], set()
+    if batch:
+        yield batch
+
+
 async def process_commands(
     command_lines: Iterable[CommandLine],
     commands_data: dict[str, CommandData],
@@ -141,6 +183,12 @@ async def process_commands(
     on_command_start: OnCommandStart | None = None,
     on_command_done: OnCommandDone | None = None,
 ):
+    """Run the command lines grouped by path and yield each (command line, result).
+
+    ``setParallel`` runs the lines of a group at the same time, and consecutive groups that
+    have it at the same time as each other (see ``_batches``); a batch's results are yielded
+    in playbook order once it finishes.
+    """
     if not stop_event:
         stop_event = asyncio.Event()
 
@@ -152,15 +200,17 @@ async def process_commands(
         else None
     )
 
-    try:
-        grouped = groupby(command_lines, lambda x: x["path"])
-        grouped_data = ((commands_data[path], clines) for path, clines in grouped)
+    def check_events():
+        if stop_event.is_set():
+            raise Stopped
+        if timeout_event.is_set():
+            raise TimedOut
 
-        def check_events():
-            if stop_event.is_set():
-                raise Stopped
-            if timeout_event.is_set():
-                raise TimedOut
+    try:
+        groups = (
+            (path, commands_data[path], list(clines))
+            for path, clines in groupby(command_lines, lambda x: x["path"])
+        )
 
         with cache_class() as result_cache:
 
@@ -169,78 +219,90 @@ async def process_commands(
                     replace_testcase(cl["original"], cl["testcase"]), result_cache
                 )
 
-            for data, clgroup in grouped_data:
-                check_events()
-
+            async def run_group(data: CommandData, clgroup: list[CommandLine]):
+                """Yield each (command line, result) of one group, as it always ran."""
                 inner_timeout = data["settings"].get("setCommandTimeout")
                 parallel = data["settings"].get("setParallel")
                 shell = data["settings"].get("setShell")
 
                 if parallel:
-                    add_command = [((cl, build_command(cl)) for cl in clgroup)]
+                    steps = [clgroup]
                 else:
-                    add_command = ([(cl, build_command(cl))] for cl in clgroup)
+                    steps = [[cl] for cl in clgroup]
 
-                for group_to_run in add_command:
+                for step in steps:
                     command_timeout_event = asyncio.Event()
-                    group_list = list(group_to_run)
-
-                    def _stream_cbs(cline: CommandLine):
-                        if not parallel or (on_stdout is None and on_stderr is None):
-                            return on_stdout, on_stderr
-
-                        def wrap(cb: OnChunk | None) -> OnChunk | None:
-                            if cb is None:
-                                return None
-
-                            def prefixed(chunk: bytes) -> None:
-                                cb(chunk)
-
-                            return prefixed
-
-                        return wrap(on_stdout), wrap(on_stderr)
-
+                    # Built per step: a sequential command sees the results before it.
                     tasks: dict[asyncio.Task[Result], CommandLine] = {}
-                    for cline, command in group_list:
+                    for cline in step:
                         log.debug(f"Running {cline['path']}: {cline['original']}")
                         if on_running is not None:
                             on_running(cline["path"])
                         if on_command_start is not None:
                             on_command_start(cline)
-
-                        out_cb, err_cb = _stream_cbs(cline)
                         tasks[
                             asyncio.create_task(
                                 run_command(
                                     stop_event,
                                     command_timeout_event,
-                                    command,
+                                    build_command(cline),
                                     shell,
                                     timeout_event,
                                     cwd,
-                                    on_stdout=out_cb,
-                                    on_stderr=err_cb,
+                                    on_stdout=on_stdout,
+                                    on_stderr=on_stderr,
                                 )
                             )
                         ] = cline
 
                     if inner_timeout is not None:
-                        asyncio.create_task(set_after(command_timeout_event, inner_timeout))
+                        asyncio.create_task(
+                            set_after(command_timeout_event, inner_timeout)
+                        )
 
                     await asyncio.gather(*tasks)
 
                     for task, command_line in tasks.items():
                         result = await task
-
                         if data.get("cache", True):
                             result_cache.store(command_line["path"], result)
-
-                        if on_command_done is not None:
-                            on_command_done(command_line, result)
-
                         yield command_line, result
 
                     check_events()
+
+            async def collect(data: CommandData, clgroup: list[CommandLine]):
+                return [item async for item in run_group(data, clgroup)]
+
+            for batch in _batches(groups):
+                check_events()
+
+                if len(batch) == 1:
+                    _, data, clgroup = batch[0]
+                    async for command_line, result in run_group(data, clgroup):
+                        if on_command_done is not None:
+                            on_command_done(command_line, result)
+                        yield command_line, result
+                    continue
+
+                group_tasks = [
+                    asyncio.create_task(collect(data, clgroup))
+                    for _, data, clgroup in batch
+                ]
+                try:
+                    outcomes = await asyncio.gather(*group_tasks)
+                except BaseException:
+                    for task in group_tasks:
+                        task.cancel()
+                    await asyncio.gather(*group_tasks, return_exceptions=True)
+                    raise
+
+                for items in outcomes:
+                    for command_line, result in items:
+                        if on_command_done is not None:
+                            on_command_done(command_line, result)
+                        yield command_line, result
+
+                check_events()
     finally:
         if timeout_task is not None:
             timeout_task.cancel()

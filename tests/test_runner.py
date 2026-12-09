@@ -29,7 +29,10 @@ DATA = {"cmd": {"settings": {}}}
 
 
 async def _run(cmd, **kw):
-    return [r async for _, r in process_commands(_lines(cmd), DATA, cache_class=_Cache, **kw)]
+    return [
+        r
+        async for _, r in process_commands(_lines(cmd), DATA, cache_class=_Cache, **kw)
+    ]
 
 
 def test_timeout_does_not_leak_into_next_run():
@@ -92,3 +95,70 @@ def test_stdout_callback_optional_still_accumulates():
 
     (res,) = asyncio.run(run())
     assert res["stdout"] == b"hi\n"
+
+
+def _groups(*groups: tuple[str, str], **settings):
+    """Command lines and data for one command per group path."""
+    lines = [{"path": path, "original": cmd, "testcase": {}} for path, cmd in groups]
+    data = {path: {"settings": {"setShell": True, **settings}} for path, _ in groups}
+    return lines, data
+
+
+async def _timed(lines, data, **kw):
+    start = perf_counter()
+    items = [
+        (cl["path"], r)
+        async for cl, r in process_commands(lines, data, cache_class=_Cache, **kw)
+    ]
+    return items, perf_counter() - start
+
+
+def test_set_parallel_runs_consecutive_groups_at_the_same_time():
+    lines, data = _groups(
+        ("a:run", "sleep 1; echo a"), ("b:run", "echo b"), setParallel=True
+    )
+    items, elapsed = asyncio.run(_timed(lines, data))
+    assert elapsed < 1.5
+    # Yielded in playbook order even though b finished first.
+    assert [(p, r["stdout"]) for p, r in items] == [
+        ("a:run", b"a\n"),
+        ("b:run", b"b\n"),
+    ]
+
+
+def test_groups_without_set_parallel_still_run_one_after_another():
+    lines, data = _groups(("a:run", "sleep 0.6"), ("b:run", "sleep 0.6"))
+    _, elapsed = asyncio.run(_timed(lines, data))
+    assert elapsed >= 1.2
+
+
+def test_a_group_reading_a_sibling_output_runs_after_it():
+    lines, data = _groups(
+        ("a", "sleep 0.3; echo from-a"),
+        ("b", "echo got ${{a.stdout}}"),
+        setParallel=True,
+    )
+    items, _ = asyncio.run(_timed(lines, data))
+    assert items[1][1]["stdout"] == b"got from-a\n"
+
+
+def test_install_runs_before_the_parallel_groups(tmp_path):
+    lines, data = _groups(
+        ("install", "sleep 0.3; touch ready"),
+        ("check:run", "test -f ready"),
+        setParallel=True,
+    )
+    items, _ = asyncio.run(_timed(lines, data, cwd=str(tmp_path)))
+    assert items[1][1]["return_code"] == 0
+
+
+def test_global_timeout_stops_a_parallel_batch():
+    lines, data = _groups(("a:run", "sleep 5"), ("b:run", "sleep 5"), setParallel=True)
+
+    async def main():
+        with pytest.raises(TimedOut):
+            await _timed(lines, data, timeout=0.5)
+
+    start = perf_counter()
+    asyncio.run(main())
+    assert perf_counter() - start < 2
