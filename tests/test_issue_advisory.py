@@ -385,6 +385,23 @@ def test_issue_advisory_delete(monkeypatch):
     assert not any(r["path"].endswith("/timeline") for r in requests)
 
 
+def test_issue_advisory_delete_json_prints_the_response(monkeypatch):
+    import json as _json
+
+    from satori_cli.commands import issue as issue_mod
+
+    _patch(monkeypatch, delete_response={"warning": None})
+    # rich's own print_json: a response is printed as data, not passed where it expects a JSON string
+    console = issue_mod.stdout
+    for name in ("print", "print_json"):
+        monkeypatch.setattr(console, name, getattr(type(console), name).__get__(console))
+
+    result = CliRunner().invoke(issue, [FINDING_ID, "advisory", "--delete", "--json"])
+
+    assert result.exit_code == 0, result.output
+    assert _json.loads(result.output) == {"warning": None}
+
+
 def test_issue_advisory_delete_warns_when_github_close_fails(monkeypatch):
     warning = (
         "Could not close the GitHub advisory: "

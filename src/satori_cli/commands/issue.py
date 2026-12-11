@@ -231,7 +231,7 @@ def issue_status(finding_id: str, value: str, **kwargs):
         raise click.UsageError("Missing argument 'FINDING-ID'.")
     res = client.patch(f"/findings/{finding_id}", json={"status": value.upper()})
     if is_json_output():
-        stdout.print_json(res.json())
+        stdout.print_json(data=res.json())
     else:
         stdout.print(f"Issue {finding_id} status set to {value.upper()}")
 
@@ -255,7 +255,7 @@ def issue_exploitability(finding_id: str, value: str, reason: str | None, **kwar
         },
     )
     if is_json_output():
-        stdout.print_json(res.json())
+        stdout.print_json(data=res.json())
     else:
         stdout.print(f"Issue {finding_id} exploitability set to {normalized}")
 
@@ -354,7 +354,7 @@ def issue_import_jsspector_fix(
         json={"snapshot_patch": {"fix": fix}},
     )
     if is_json_output():
-        stdout.print_json(res.json())
+        stdout.print_json(data=res.json())
     else:
         stdout.print(f"Imported proven JSSpector fix into issue {finding_id}")
 
@@ -368,7 +368,7 @@ def issue_comment(finding_id: str, body: str, **kwargs):
         raise click.UsageError("Missing argument 'FINDING-ID'.")
     res = client.post(f"/findings/{finding_id}/comments", json={"body": body})
     if is_json_output():
-        stdout.print_json(res.json())
+        stdout.print_json(data=res.json())
     else:
         data = res.json()
         stdout.print(f"Comment {data['id']} added to issue {finding_id}")
@@ -412,7 +412,7 @@ def issue_publish_issue(finding_id: str, **kwargs):
 
     data = _publish(finding_id, "/external_issues/issue/publish")
     if is_json_output():
-        stdout.print_json(data)
+        stdout.print_json(data=data)
     else:
         stdout.print(data.get("external_url") or data["external_id"])
 
@@ -431,7 +431,7 @@ def issue_publish(finding_id: str, **kwargs):
 
     data = _publish(finding_id, "/external_issues/publish")
     if is_json_output():
-        stdout.print_json(data)
+        stdout.print_json(data=data)
     else:
         url = data.get("external_url") or data["external_id"]
         stdout.print(f"{CHANNEL_NAMES[data['kind']]}: {url}")
@@ -449,7 +449,7 @@ def issue_channel(finding_id: str, **kwargs):
         "/external_issues/report-channel", params={"finding_id": finding_id}
     ).json()
     if is_json_output():
-        stdout.print_json(data)
+        stdout.print_json(data=data)
     else:
         stdout.print(CHANNEL_NAMES[data["channel"]])
 
@@ -487,7 +487,7 @@ def issue_advisory(
         if report is None:
             raise click.ClickException("Could not improve this advisory (see warnings above).")
         if is_json_output():
-            stdout.print_json(report)
+            stdout.print_json(data=report)
         else:
             stdout.print("Advisory improved")
             stdout.print(f"New title: {report['title']}")
@@ -497,7 +497,7 @@ def issue_advisory(
         res = client.request("DELETE", "/external_issues/security_advisory", json=body)
         data = res.json()
         if is_json_output():
-            stdout.print_json(data)
+            stdout.print_json(data=data)
         else:
             stdout.print("Advisory deleted")
             if warning := data.get("warning"):
@@ -524,7 +524,7 @@ def issue_advisory(
             raise
         data = res.json()
         if is_json_output():
-            stdout.print_json(data)
+            stdout.print_json(data=data)
         else:
             stdout.print(data.get("external_url") or data["external_id"])
         return
@@ -543,7 +543,7 @@ def issue_advisory(
         res = client.get(f"/external_issues/{items[0]['id']}/status")
         data = res.json()
         if is_json_output():
-            stdout.print_json(data)
+            stdout.print_json(data=data)
         else:
             stdout.print(data["status"])
         return
